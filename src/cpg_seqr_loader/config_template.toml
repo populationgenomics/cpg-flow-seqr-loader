@@ -18,6 +18,8 @@ create_es_index_for_datasets = []
 
 # datasets in this list will have a seqr-ready VCF written from the dense MT with VQSR filters (seqr_vcf_workflow)
 write_seqr_vcf_for_datasets = []
+# Error on startup if there's more than one SG for a participant, set to true to skip this error and select the latest SG
+select_latest_sg_for_participant = false
 
 # the workflow first_workflow submits once it completes, 'full_workflow' or 'seqr_vcf_workflow'
 post_combiner_workflow = 'full_workflow'
