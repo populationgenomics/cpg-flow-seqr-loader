@@ -306,9 +306,43 @@ def get_participant_id_mapping(dataset: targets.Dataset) -> dict[str, str]:
 
     mapping = {sg.id: sg.participant_id for sg in sgs}
     if duplicates := sorted(pid for pid, count in collections.Counter(mapping.values()).items() if count > 1):
-        raise ValueError(f'Participant external IDs shared by multiple SGs in {dataset.name}: {", ".join(duplicates)}')
+        if not config.config_retrieve(['workflow', 'select_latest_sg_for_participant'], False):
+            raise ValueError(
+                f'Participant external IDs shared by multiple SGs in {dataset.name}: {", ".join(duplicates)}',
+            )
+        mapping = select_latest_sg_per_participant(mapping, dataset_name=dataset.name)
 
     return mapping
+
+
+def _sg_id_sort_key(sg_id: str) -> tuple[int, str]:
+    """
+    Sort key for SG IDs, newest last. SG IDs are a fixed prefix plus an incrementing number,
+    so sort on length first: a plain string sort would put 'CPG100000' before 'CPG99999'
+    """
+    return len(sg_id), sg_id
+
+
+def select_latest_sg_per_participant(mapping: dict[str, str], dataset_name: str) -> dict[str, str]:
+    """
+    Where a participant has multiple SGs, keep only the newest (highest) SG ID and drop the rest
+    Returns a new SG ID -> participant ID mapping; the input is not modified
+    """
+    sgs_by_participant: dict[str, list[str]] = collections.defaultdict(list)
+    for sg_id, participant_id in mapping.items():
+        sgs_by_participant[participant_id].append(sg_id)
+
+    kept: dict[str, str] = {}
+    for participant_id, sg_ids in sgs_by_participant.items():
+        latest, *discarded = sorted(sg_ids, key=_sg_id_sort_key, reverse=True)
+        kept[latest] = participant_id
+        if discarded:
+            loguru.logger.warning(
+                f'Participant {participant_id} in {dataset_name} has {len(sg_ids)} SGs, keeping the latest '
+                f'{latest} and discarding {", ".join(discarded)}',
+            )
+
+    return kept
 
 
 def manually_find_ids_from_vds(vds_path: str) -> set[str]:
