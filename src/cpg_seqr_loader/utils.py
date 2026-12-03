@@ -286,7 +286,7 @@ def get_family_sequencing_groups(dataset: targets.Dataset) -> dict | None:
     return {'family_sg_ids': family_sg_ids, 'name_suffix': name_suffix}
 
 
-def get_participant_id_mapping(dataset: targets.Dataset) -> dict[str, str]:
+def  get_participant_id_mapping(dataset: targets.Dataset) -> dict[str, str]:
     """
     Map each SG ID in the Dataset (or its configured family subset) to the participant external ID
     seqr identifies samples by participant external ID, so fail if any are absent or shared between SGs
