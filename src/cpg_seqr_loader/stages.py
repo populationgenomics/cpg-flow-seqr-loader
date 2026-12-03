@@ -7,7 +7,6 @@ import loguru
 from google.api_core.exceptions import PermissionDenied
 
 from cpg_flow import stage, targets, workflow
-from cpg_flow.stage import StageOutput
 from cpg_utils import Path, cloud, config
 
 from cpg_seqr_loader import utils
@@ -15,10 +14,8 @@ from cpg_seqr_loader.jobs.AnnotateCohort import create_annotate_cohort_job
 from cpg_seqr_loader.jobs.AnnotateDataset import create_annotate_dataset_job
 from cpg_seqr_loader.jobs.AnnotatedDatasetMtToVcf import cohort_to_vcf_job
 from cpg_seqr_loader.jobs.AnnotateVcfsWithVep import add_vep_jobs
-from cpg_seqr_loader.jobs.CombineGvcfsIntoVds import create_combiner_jobs
 from cpg_seqr_loader.jobs.ConcatenateVcfFragmentsWithGcloud import create_and_run_compose_script
 from cpg_seqr_loader.jobs.CreateDenseMtFromVdsWithHail import generate_densify_jobs
-from cpg_seqr_loader.jobs.DeleteCombinerTemp import delete_temp_data_recursive
 from cpg_seqr_loader.jobs.ExportMtAsEsIndex import create_es_export_job
 from cpg_seqr_loader.jobs.GatherTrainedVqsrSnpTranches import gather_tranches
 from cpg_seqr_loader.jobs.ResubmitWorkflow import resubmit_full_workflow
@@ -33,63 +30,63 @@ from cpg_seqr_loader.jobs.TrainVqsrSnpTranches import train_vqsr_snp_tranches
 SHARD_MANIFEST = 'shard-manifest.txt'
 
 
-@stage.stage(analysis_type='combiner', analysis_keys=['vds'])
-class CombineGvcfsIntoVds(stage.MultiCohortStage):
-    def expected_outputs(self, multicohort: targets.MultiCohort) -> dict[str, Path | str]:
-        return {
-            'vds': self.prefix / f'{multicohort.name}.vds',
-            'tmp': str(self.tmp_prefix / 'temp_dir'),
-        }
-
-    def queue_jobs(self, multicohort: targets.MultiCohort, inputs: stage.StageInput) -> stage.StageOutput:
-        outputs = self.expected_outputs(multicohort)
-
-        # refuse to run the combiner where input SGs lack a gVCF and would be silently removed
-        if no_vcf_sgs := [sg.id for sg in multicohort.get_sequencing_groups() if sg.gvcf is None]:
-            raise ValueError(f'SG IDs lacking gVCFs present in multicohort: {",".join(no_vcf_sgs)})')
-
-        job = create_combiner_jobs(
-            multicohort=multicohort,
-            output_vds=outputs['vds'],
-            combiner_plan=self.tmp_prefix / 'combiner_plan.json',
-            temp_dir_string=outputs['tmp'],
-            job_attrs=self.get_job_attrs(multicohort),
-        )
-        return self.make_outputs(multicohort, data=outputs, jobs=job)
-
-
-@stage.stage(required_stages=CombineGvcfsIntoVds)
-class DeleteCombinerTemp(stage.MultiCohortStage):
-    """
-    new stage for purging the temp data created during VDS combining
-
-    This could be an additional job in the previous stage, but it is a separate job
-    VDSs can take a LONG time to delete given the high level of fragmentation, and the previous step can generate
-    many VDSs. As such, if this was in the previous stage, the start of the next step (Creating a MT from the VDS)
-    would be on hold until all VDSs were deleted, which could take a long time.
-
-    Splitting this out into a separate dependent stage allows the next step to start immediately, whilst deletions are
-    going on in parallel. It also allows this Stage to be skipped through configuration, if the user does not want to
-    explicitly delete the temporary data created by the combiner.
-    """
-
-    def expected_outputs(self, multicohort: targets.MultiCohort) -> Path:
-        return self.prefix / 'CombinerIntermediatesDeleted.txt'
-
-    def queue_jobs(self, multicohort: targets.MultiCohort, inputs: stage.StageInput) -> StageOutput:
-        combiner_outputs = inputs.as_dict(multicohort, CombineGvcfsIntoVds)
-
-        output = self.expected_outputs(multicohort)
-
-        job = delete_temp_data_recursive(
-            temp_path=combiner_outputs['tmp'],
-            logfile=output,
-        )
-
-        return self.make_outputs(multicohort, data=output, jobs=job)
+# @stage.stage(analysis_type='combiner', analysis_keys=['vds'])
+# class CombineGvcfsIntoVds(stage.MultiCohortStage):
+#     def expected_outputs(self, multicohort: targets.MultiCohort) -> dict[str, Path | str]:
+#         return {
+#             'vds': self.prefix / f'{multicohort.name}.vds',
+#             'tmp': str(self.tmp_prefix / 'temp_dir'),
+#         }
+#
+#     def queue_jobs(self, multicohort: targets.MultiCohort, inputs: stage.StageInput) -> stage.StageOutput:
+#         outputs = self.expected_outputs(multicohort)
+#
+#         # refuse to run the combiner where input SGs lack a gVCF and would be silently removed
+#         if no_vcf_sgs := [sg.id for sg in multicohort.get_sequencing_groups() if sg.gvcf is None]:
+#             raise ValueError(f'SG IDs lacking gVCFs present in multicohort: {",".join(no_vcf_sgs)})')
+#
+#         job = create_combiner_jobs(
+#             multicohort=multicohort,
+#             output_vds=outputs['vds'],
+#             combiner_plan=self.tmp_prefix / 'combiner_plan.json',
+#             temp_dir_string=outputs['tmp'],
+#             job_attrs=self.get_job_attrs(multicohort),
+#         )
+#         return self.make_outputs(multicohort, data=outputs, jobs=job)
 
 
-@stage.stage(required_stages=CombineGvcfsIntoVds)
+# @stage.stage(required_stages=CombineGvcfsIntoVds)
+# class DeleteCombinerTemp(stage.MultiCohortStage):
+#     """
+#     new stage for purging the temp data created during VDS combining
+#
+#     This could be an additional job in the previous stage, but it is a separate job
+#     VDSs can take a LONG time to delete given the high level of fragmentation, and the previous step can generate
+#     many VDSs. As such, if this was in the previous stage, the start of the next step (Creating a MT from the VDS)
+#     would be on hold until all VDSs were deleted, which could take a long time.
+#
+#     Splitting this out into a separate dependent stage allows the next step to start immediately, whilst deletions are
+#     going on in parallel. It also allows this Stage to be skipped through configuration, if the user does not want to
+#     explicitly delete the temporary data created by the combiner.
+#     """
+#
+#     def expected_outputs(self, multicohort: targets.MultiCohort) -> Path:
+#         return self.prefix / 'CombinerIntermediatesDeleted.txt'
+#
+#     def queue_jobs(self, multicohort: targets.MultiCohort, inputs: stage.StageInput) -> StageOutput:
+#         combiner_outputs = inputs.as_dict(multicohort, CombineGvcfsIntoVds)
+#
+#         output = self.expected_outputs(multicohort)
+#
+#         job = delete_temp_data_recursive(
+#             temp_path=combiner_outputs['tmp'],
+#             logfile=output,
+#         )
+#
+#         return self.make_outputs(multicohort, data=output, jobs=job)
+
+
+@stage.stage()
 class CreateDenseMtFromVdsWithHail(stage.MultiCohortStage):
     def expected_outputs(self, multicohort: targets.MultiCohort) -> dict:
         """
@@ -101,7 +98,7 @@ class CreateDenseMtFromVdsWithHail(stage.MultiCohortStage):
         temp_prefix = self.tmp_prefix
 
         return {
-            'mt': temp_prefix / f'{multicohort.name}.mt',
+            'mt': config.config_retrieve(['workflow', 'dense_mt']),
             # this will be the write path for fragments of sites-only VCF (header-per-shard)
             'hps_vcf_dir': str(temp_prefix / f'{multicohort.name}.vcf.bgz'),
             # this will be the file which contains the name of all fragments (header-per-shard)
@@ -115,20 +112,10 @@ class CreateDenseMtFromVdsWithHail(stage.MultiCohortStage):
     def queue_jobs(self, multicohort: targets.MultiCohort, inputs: stage.StageInput) -> stage.StageOutput:
         outputs = self.expected_outputs(multicohort)
 
-        # there was a correction to underlying cpg-flow behaviour, fixing MC.hash, but to reduce costs and resume from
-        # prior work during a troubleshooting phase, we want to manually set a specific path to resume from.
-        # ideally we phase this back out, as it could be a bit of a footgun
-        checkpoint_path = config.config_retrieve(
-            ['combiner', 'densify_checkpoint'],
-            str(self.tmp_prefix / f'{multicohort.get_alignment_inputs_hash()}_densified_checkpoint.mt'),
-        )
-
         job = generate_densify_jobs(
-            input_vds=inputs.as_str(multicohort, CombineGvcfsIntoVds, 'vds'),
-            output_mt=outputs['mt'],
+            mt=outputs['mt'],
             output_sites_only=outputs['hps_vcf_dir'],
             output_separate_header=outputs['separate_header_vcf_dir'],
-            checkpoint=checkpoint_path,
             job_attrs=self.get_job_attrs(multicohort),
         )
         return self.make_outputs(target=multicohort, data=outputs, jobs=job)
