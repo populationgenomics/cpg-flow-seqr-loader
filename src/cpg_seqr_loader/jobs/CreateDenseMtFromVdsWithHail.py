@@ -7,24 +7,20 @@ if TYPE_CHECKING:
 
 
 def generate_densify_jobs(
-    input_vds: str,
-    output_mt: Path,
+    mt: Path,
     output_sites_only: str,
     output_separate_header: str,
-    checkpoint: str,
     job_attrs: dict[str, str],
 ) -> 'BashJob':
-    job = hail_batch.get_batch().new_bash_job('Densify VDS and export MT', attributes=job_attrs | {'tool': 'hail'})
+    job = hail_batch.get_batch().new_bash_job('Export VCFs from MT', attributes=job_attrs | {'tool': 'hail'})
     job.image(config.config_retrieve(['workflow', 'driver_image']))
 
     job.spot(False)
 
     job.command(
         f"""
-        python -m cpg_seqr_loader.scripts.densify_VDS_to_MT \\
-            --input {input_vds!s} \\
-            --output {output_mt!s} \\
-            --checkpoint {checkpoint!s} \\
+        python -m cpg_seqr_loader.scripts.export_vcfs_from_mt \\
+            --input {mt!s} \\
             --sites_only {output_sites_only!s} \\
             --separate_header {output_separate_header!s}
         """
